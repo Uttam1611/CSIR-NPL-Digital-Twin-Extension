@@ -40,8 +40,11 @@ export function TrendChart({ title, unit, points, digits = 1, band }: Props) {
     const x = (t: number) => PAD.left + ((t - t0) / (t1 - t0 || 1)) * (W - PAD.left - PAD.right);
     const y = (v: number) => PAD.top + (1 - (v - lo) / (hi - lo)) * (H - PAD.top - PAD.bottom);
     const path = points.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
-    return { x, y, path, ticks: niceTicks(lo, hi), t0, t1 };
-  }, [points]);
+    // Enough decimals that neighbouring ticks never print the same label.
+    const step = (hi - lo) / 3;
+    const tickDigits = Math.max(digits, Math.min(6, Math.ceil(-Math.log10(step)) + 1));
+    return { x, y, path, ticks: niceTicks(lo, hi), t0, t1, tickDigits };
+  }, [points, digits]);
 
   const latest = points.at(-1);
   const hovered = hover !== null ? points[hover] : null;
@@ -78,7 +81,7 @@ export function TrendChart({ title, unit, points, digits = 1, band }: Props) {
             <g key={v}>
               <line className="grid" x1={PAD.left} x2={W - PAD.right} y1={geo.y(v)} y2={geo.y(v)} />
               <text className="tick" x={PAD.left - 6} y={geo.y(v) + 3} textAnchor="end">
-                {fmt(v, digits)}
+                {fmt(v, geo.tickDigits)}
               </text>
             </g>
           ))}
