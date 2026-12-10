@@ -1,3 +1,5 @@
+> Historical notes from the first version of the PostgreSQL and uncertainty extension. File paths refer to the original flat layout (now under `backend/app/`).
+
 # Digital Twin extension: automatic PostgreSQL dataset generation + GUM measurement uncertainty
 
 ## 0. What was actually in the codebase (read this first)

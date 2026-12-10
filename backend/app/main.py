@@ -9,8 +9,10 @@ import logging
 import secrets
 import time
 import uuid
+from collections import OrderedDict
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from typing import Any, Optional
 
 import numpy as np
@@ -31,10 +33,11 @@ from .schemas import (
     PredictRequest,
     PredictResponse,
     SimulateRequest,
+    SimulateResponse,
     TelemetryIn,
 )
 from .services import CycleStore, InferenceService
-from .simulation import FAULT_TYPES, motor_state, vibration_window
+from .simulation import FAULT_TYPES, VirtualMotor, vibration_window
 from .storage.config import load_postgres_config
 from .storage.connection import PostgresConnectionManager
 from .storage.repository import InferenceCycleRepository, InMemoryCycleRepository
@@ -44,6 +47,7 @@ from .uncertainty import UncertaintyEngine
 from .uncertainty.type_b import load_channel_specs
 
 logger = logging.getLogger("digital_twin.api")
+MAX_VIRTUAL_MOTORS = 50
 
 
 def _feature_config(settings: Settings) -> FeatureConfig:
@@ -99,6 +103,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         app.state.service = InferenceService(predictor, feature_cfg, uncertainty, store, settings.store_feature_matrix)
         app.state.hub = TelemetryHub(offline_after_s=settings.device_offline_after_s)
         app.state.pg = pg
+        app.state.motors = OrderedDict()
         app.state.started_at = time.time()
         logger.info("Digital Twin API %s ready (model=%s)", __version__, predictor.name)
         yield
@@ -194,50 +199,76 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         background.add_task(svc.persist, record)
         return result
 
-    @app.post("/simulate", response_model=PredictResponse, tags=["inference"])
+    @app.post("/simulate", response_model=SimulateResponse, tags=["simulation"])
     def simulate(req: SimulateRequest, background: BackgroundTasks, request: Request) -> dict[str, Any]:
-        """Generate a synthetic sensor reading with a chosen fault and run it through the twin."""
-        if req.fault not in FAULT_TYPES:
+        """Advance a server-side virtual motor by one cycle and run it through the twin.
+
+        Pending commands for the device are executed and acknowledged first, exactly
+        as a physical edge controller would, so the dashboard's controls work in the demo.
+        """
+        if req.fault is not None and req.fault not in FAULT_TYPES:
             raise HTTPException(422, f"fault must be one of {list(FAULT_TYPES)}")
-        svc = service(request)
+        svc, h = service(request), hub(request)
+        motors: OrderedDict[str, VirtualMotor] = request.app.state.motors
+        motor = motors.pop(req.device_id, None) or VirtualMotor()
+        motors[req.device_id] = motor  # most recently used goes last
+        while len(motors) > MAX_VIRTUAL_MOTORS:
+            motors.popitem(last=False)  # evict the least recently used demo motor
+        if req.fault is not None:
+            motor.fault = req.fault
+        if req.severity is not None:
+            motor.severity = req.severity
+        if req.load is not None:
+            motor.load = req.load
+
+        executed = []
+        for cmd in h.pending(req.device_id):
+            detail = motor.apply(cmd.action.value, cmd.value)
+            executed.append(h.acknowledge(cmd.id, True, detail).to_dict())  # type: ignore[union-attr]
+
         rng = np.random.default_rng()
-        state = motor_state(rng, load=req.load, fault=req.fault)
-        window = vibration_window(
-            req.fault,
-            n=svc.feature_cfg.inference_sr,
-            fs=svc.feature_cfg.inference_sr,
-            rpm=state.rpm,
-            severity=req.severity,
-            rng=rng,
-        )
-        pred_req = PredictRequest(
-            window=window.tolist(),
-            rpm=state.rpm,
-            current=state.current,
-            voltage=state.voltage,
-            frequency=state.frequency,
-            temperature=state.temperature,
-            device_id=req.device_id,
-            extra_sensors={"simulated": True, "injected_fault": req.fault},
-        )
-        result, record = svc.predict(pred_req)
-        background.add_task(svc.persist, record)
-        hub(request).ingest(
+        state = motor.step(rng)
+        telemetry = asdict(state)
+        prediction = None
+        if motor.running and state.rpm > 60:
+            window = vibration_window(
+                motor.fault,
+                n=svc.feature_cfg.inference_sr,
+                fs=svc.feature_cfg.inference_sr,
+                rpm=state.rpm,
+                severity=motor.severity,
+                rng=rng,
+            )
+            pred_req = PredictRequest(
+                window=window.tolist(),
+                **telemetry,
+                device_id=req.device_id,
+                extra_sensors={"simulated": True, "injected_fault": motor.fault},
+            )
+            prediction, record = svc.predict(pred_req)
+            background.add_task(svc.persist, record)
+
+        h.ingest(
             req.device_id,
             {
-                "rpm": state.rpm,
-                "current": state.current,
-                "voltage": state.voltage,
-                "frequency": state.frequency,
-                "temperature": state.temperature,
-                "vibration_rms": result["signal"]["rms"],
-                "running": True,
-                "fault_class": result["fault_class"],
-                "confidence": result["confidence"],
+                **telemetry,
+                "running": motor.running,
+                "frequency_setpoint": motor.freq_setpoint,
+                "vibration_rms": prediction["signal"]["rms"] if prediction else 0.0,
+                "fault_class": prediction["fault_class"] if prediction else None,
+                "confidence": prediction["confidence"] if prediction else None,
+                "uncertainty": prediction["uncertainty"] if prediction else None,
                 "simulated": True,
             },
         )
-        return result
+        return {
+            "device_id": req.device_id,
+            "running": motor.running,
+            "injected_fault": motor.fault,
+            "telemetry": telemetry,
+            "prediction": prediction,
+            "executed_commands": executed,
+        }
 
     @app.get("/cycles", tags=["history"])
     def cycles(request: Request, limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:

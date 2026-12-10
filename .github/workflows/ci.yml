@@ -42,6 +42,23 @@ jobs:
           DT_TEST_DATABASE_URL: postgresql://dt:dt@localhost:5432/dt_test
         run: pytest --cov=app --cov-report=term-missing --cov-fail-under=80
 
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
   docker:
     runs-on: ubuntu-latest
     needs: backend

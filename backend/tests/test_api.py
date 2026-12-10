@@ -42,13 +42,30 @@ def test_predict_rejects_oversized_window(client):
 def test_simulate_updates_device_state(client):
     r = client.post("/simulate", json={"fault": "InnerRace", "device_id": "demo"})
     assert r.status_code == 200
+    body = r.json()
+    assert body["running"] and body["prediction"]["fault_class"] == "InnerRace"
     dev = client.get("/devices/demo").json()
-    assert dev["latest"]["online"] and dev["latest"]["fault_class"] == r.json()["fault_class"]
+    assert dev["latest"]["online"] and dev["latest"]["fault_class"] == "InnerRace"
     assert client.get("/cycles/summary").json()["total"] == 1
 
 
 def test_simulate_rejects_unknown_fault(client):
     assert client.post("/simulate", json={"fault": "Rotor"}).status_code == 422
+
+
+def test_virtual_motor_executes_dashboard_commands(client):
+    client.post("/simulate", json={"device_id": "vm", "fault": "OuterRace"})
+    client.post("/commands", json={"device_id": "vm", "action": "stop"})
+    body = client.post("/simulate", json={"device_id": "vm"}).json()
+    assert body["running"] is False and body["prediction"] is None
+    assert body["executed_commands"][0]["status"] == "acked"
+    client.post("/commands", json={"device_id": "vm", "action": "start"})
+    client.post("/commands", json={"device_id": "vm", "action": "reset_fault"})
+    client.post("/commands", json={"device_id": "vm", "action": "set_frequency", "value": 40})
+    body = client.post("/simulate", json={"device_id": "vm"}).json()
+    assert body["running"] and body["injected_fault"] == "Normal"
+    assert body["telemetry"]["frequency"] == pytest.approx(40, abs=0.2)
+    assert body["prediction"]["fault_class"] == "Normal"
 
 
 def test_telemetry_and_command_round_trip(client):
@@ -99,3 +116,12 @@ def test_unreachable_database_degrades_to_memory(tmp_path):
         assert c.get("/health").json()["storage"] == "in-memory"
         w = np.zeros(1000).tolist()
         assert c.post("/predict", json={"window": w}).status_code == 200
+
+
+def test_virtual_motors_are_bounded(client, monkeypatch):
+    import app.main as main_module
+
+    monkeypatch.setattr(main_module, "MAX_VIRTUAL_MOTORS", 3)
+    for i in range(5):
+        assert client.post("/simulate", json={"device_id": f"sim-{i}"}).status_code == 200
+    assert list(client.app.state.motors) == ["sim-2", "sim-3", "sim-4"]

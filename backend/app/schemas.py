@@ -51,10 +51,19 @@ class PredictResponse(BaseModel):
 
 
 class SimulateRequest(BaseModel):
-    fault: str = "Normal"
-    severity: float = Field(1.0, ge=0.1, le=3.0)
-    load: float = Field(0.6, ge=0.0, le=1.0)
-    device_id: str = "sim-motor-01"
+    device_id: str = Field("sim-motor-01", min_length=1, max_length=64)
+    fault: Optional[str] = Field(None, description="Inject this fault into the virtual motor (omit to keep current)")
+    severity: Optional[float] = Field(None, ge=0.1, le=3.0)
+    load: Optional[float] = Field(None, ge=0.0, le=1.0)
+
+
+class SimulateResponse(BaseModel):
+    device_id: str
+    running: bool
+    injected_fault: str
+    telemetry: dict[str, float]
+    prediction: Optional[PredictResponse] = None
+    executed_commands: list[dict[str, Any]] = []
 
 
 class TelemetryIn(BaseModel):

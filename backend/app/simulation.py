@@ -66,13 +66,51 @@ def vibration_window(
     return sig.astype(np.float32)
 
 
-def motor_state(rng: np.random.Generator | None = None, load: float = 0.6, fault: str = "Normal") -> MotorState:
-    rng = rng or np.random.default_rng()
-    heat = 6.0 if fault != "Normal" else 0.0
-    return MotorState(
-        rpm=float(DEFAULT_RPM - 25 * load + rng.normal(0, 2)),
-        current=float(round(2.1 + 1.8 * load + rng.normal(0, 0.03), 2)),
-        voltage=float(round(415 + rng.normal(0, 1.5), 1)),
-        frequency=float(round(50 + rng.normal(0, 0.02), 2)),
-        temperature=float(round(38 + 14 * load + heat + rng.normal(0, 0.3), 4)),
-    )
+class VirtualMotor:
+    """Server-side stand-in for a VFD-driven motor, used by the hosted demo.
+
+    It honours the same commands a real edge controller does (start, stop,
+    set_frequency, reset_fault) and evolves its temperature with first-order
+    thermal lag, so the dashboard's controls visibly change the twin.
+    """
+
+    RATED_RPM = DEFAULT_RPM  # at 50 Hz, rated load
+    RATED_HZ = 50.0
+
+    def __init__(self, fault: str = "Normal", severity: float = 1.0, load: float = 0.6):
+        self.running = True
+        self.freq_setpoint = self.RATED_HZ
+        self.fault = fault
+        self.severity = severity
+        self.load = load
+        self.temperature = 38.0
+
+    def apply(self, action: str, value: float | None = None) -> str:
+        if action == "start":
+            self.running = True
+        elif action == "stop":
+            self.running = False
+        elif action == "set_frequency" and value is not None:
+            self.freq_setpoint = float(value)
+        elif action == "reset_fault":
+            self.fault = "Normal"
+        else:
+            return f"ignored {action}"
+        return f"{action} applied"
+
+    def step(self, rng: np.random.Generator) -> MotorState:
+        f = self.freq_setpoint if self.running else 0.0
+        ratio = f / self.RATED_HZ
+        load = self.load if self.running else 0.0
+        heat = 6.0 * self.severity if (self.fault != "Normal" and self.running) else 0.0
+        target = 32.0 + 20.0 * load * max(ratio, 0.2) + heat
+        self.temperature += 0.15 * (target - self.temperature) + float(rng.normal(0, 0.05))
+        return MotorState(
+            rpm=float(max(0.0, self.RATED_RPM * ratio + (rng.normal(0, 2) if self.running else 0.0))),
+            current=float(round(max(0.0, (2.1 * ratio + 1.8 * load) + rng.normal(0, 0.03)), 2))
+            if self.running
+            else 0.0,
+            voltage=float(round(415 * ratio + rng.normal(0, 1.5), 1)) if self.running else 0.0,
+            frequency=float(round(f + rng.normal(0, 0.02), 2)) if self.running else 0.0,
+            temperature=float(round(self.temperature, 4)),
+        )
