@@ -31,3 +31,6 @@ dt_model_artifacts/
 .idea/
 .DS_Store
 Thumbs.db
+.coverage
+coverage.xml
+htmlcov/
