@@ -1,0 +1,4 @@
+# Only needed to serve the trained ONNX ensemble (DT_MODEL_BACKEND=onnx/auto with artifacts present).
+-r requirements.txt
+onnxruntime>=1.17
+scikit-learn>=1.3
