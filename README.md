@@ -7,7 +7,10 @@ bearing faults from vibration, reports **GUM-compliant measurement uncertainty**
 for every sensor channel, logs every inference cycle to PostgreSQL as a training
 dataset, and lets an operator monitor and control the motor from a live dashboard.
 
-**Live demo:** _dashboard and API links are added here after deployment_
+**Live demo:** [dashboard](https://csir-npl-digital-twin-extension.vercel.app) · [API docs](https://digital-twin-api-dzvm.onrender.com/docs) · [health](https://digital-twin-api-dzvm.onrender.com/health)
+
+> The API runs on a free instance that sleeps when idle; the first load can take up to a minute.
+> Each visitor gets their own virtual motor: inject a fault or stop the motor from the control panel.
 
 <p align="center">
   <img src="docs/images/dashboard-dark.png" alt="Dashboard showing an outer-race bearing fault detected at 97% confidence" width="900">
