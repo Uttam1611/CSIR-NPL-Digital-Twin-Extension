@@ -1,0 +1,17 @@
+# Render Blueprint: one free web service for the API.
+# The database is Neon (free Postgres); set DT_DATABASE_URL in the Render dashboard.
+services:
+  - type: web
+    name: digital-twin-api
+    runtime: docker
+    rootDir: backend
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DT_DATABASE_URL
+        sync: false
+      - key: DT_API_KEY
+        sync: false
+      - key: DT_LOG_JSON
+        value: "true"

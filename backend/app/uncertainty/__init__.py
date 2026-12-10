@@ -18,12 +18,13 @@ must not be confused with, the fault-classifier's `confidence` value returned
 by the meta-learner in inference_server.py — that is model confidence, not
 measurement uncertainty.
 """
-from dataclasses import asdict
-from typing import Dict, Optional
 
+from dataclasses import asdict
+from typing import Optional
+
+from .combiner import CombinedUncertainty, combine
 from .type_a import MultiChannelTypeAEstimator, TypeAResult
 from .type_b import ChannelSpec, load_channel_specs
-from .combiner import CombinedUncertainty, combine
 
 __all__ = [
     "UncertaintyEngine",
@@ -43,14 +44,18 @@ class UncertaintyEngine:
     window per channel for Type A and the configured instrument spec for Type B.
     """
 
-    def __init__(self, window_size: int = 30, coverage_factor: float = 2.0,
-                 channel_specs: Optional[Dict[str, ChannelSpec]] = None):
+    def __init__(
+        self,
+        window_size: int = 30,
+        coverage_factor: float = 2.0,
+        channel_specs: Optional[dict[str, ChannelSpec]] = None,
+    ):
         self._type_a = MultiChannelTypeAEstimator(window_size=window_size)
         self._specs = channel_specs if channel_specs is not None else load_channel_specs()
         self._coverage_factor = coverage_factor
 
-    def evaluate(self, readings: Dict[str, float]) -> Dict[str, CombinedUncertainty]:
-        results: Dict[str, CombinedUncertainty] = {}
+    def evaluate(self, readings: dict[str, float]) -> dict[str, CombinedUncertainty]:
+        results: dict[str, CombinedUncertainty] = {}
         for channel, value in readings.items():
             if value is None:
                 continue
@@ -61,5 +66,5 @@ class UncertaintyEngine:
         return results
 
     @staticmethod
-    def as_dict(results: Dict[str, CombinedUncertainty]) -> Dict[str, dict]:
+    def as_dict(results: dict[str, CombinedUncertainty]) -> dict[str, dict]:
         return {channel: asdict(result) for channel, result in results.items()}

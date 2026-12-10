@@ -11,12 +11,12 @@ connection has gone stale (e.g. the DB restarted, or a network blip dropped
 the TCP connection) -- retrying with a short backoff rather than failing the
 first time a connection turns out to be dead.
 """
+
 import logging
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import Optional
 
-import psycopg2
 from psycopg2 import pool as pg_pool
 
 from .config import PostgresConfig
@@ -35,18 +35,9 @@ class PostgresConnectionManager:
     def _connect(self) -> None:
         try:
             self._pool = pg_pool.ThreadedConnectionPool(
-                self._config.minconn,
-                self._config.maxconn,
-                host=self._config.host,
-                port=self._config.port,
-                dbname=self._config.database,
-                user=self._config.user,
-                password=self._config.password,
-                connect_timeout=self._config.connect_timeout,
-                sslmode=self._config.sslmode,
+                self._config.minconn, self._config.maxconn, **self._config.connect_kwargs()
             )
-            logger.info("PostgreSQL connection pool established (%s:%s/%s)",
-                        self._config.host, self._config.port, self._config.database)
+            logger.info("PostgreSQL connection pool established (%s)", self._config.describe())
         except Exception as e:
             logger.error("Failed to establish PostgreSQL connection pool: %s", e)
             self._pool = None
@@ -71,13 +62,10 @@ class PostgresConnectionManager:
                     cur.execute("SELECT 1")
             except Exception as e:
                 last_error = e
-                logger.warning("PostgreSQL connection attempt %d/%d failed: %s",
-                                attempt, self._max_retries, e)
+                logger.warning("PostgreSQL connection attempt %d/%d failed: %s", attempt, self._max_retries, e)
                 if conn is not None:
-                    try:
+                    with suppress(Exception):
                         self._pool.putconn(conn, close=True)
-                    except Exception:
-                        pass
                 self._pool = None  # force a full rebuild next attempt
                 time.sleep(self._retry_backoff_s * attempt)
                 continue
@@ -98,6 +86,13 @@ class PostgresConnectionManager:
                 self._pool.putconn(conn)
             except Exception as e:
                 logger.warning("Failed to release connection back to pool: %s", e)
+
+    def ping(self) -> bool:
+        try:
+            with self.get_connection():
+                return True
+        except Exception:
+            return False
 
     def close(self) -> None:
         if self._pool is not None:

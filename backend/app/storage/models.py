@@ -4,9 +4,10 @@ InferenceCycleRecord — one row of the inference_cycles table.
 Kept as a plain dataclass (not a psycopg2-specific or FastAPI-specific type)
 so it can be constructed and passed around independently of both.
 """
+
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 
 @dataclass
@@ -27,7 +28,7 @@ class InferenceCycleRecord:
     # Prediction
     fault_class: Optional[str] = None
     confidence: Optional[float] = None
-    model_probabilities: Optional[Dict[str, float]] = None
+    model_probabilities: Optional[dict[str, float]] = None
 
     # Future placeholders -- always None until a future module computes them
     ohim: Optional[float] = None
@@ -38,12 +39,12 @@ class InferenceCycleRecord:
     type_a_uncertainty: Optional[float] = None
     type_b_uncertainty: Optional[float] = None
     combined_uncertainty: Optional[float] = None
-    uncertainty_detail: Optional[Dict[str, Any]] = None  # full per-channel breakdown
+    uncertainty_detail: Optional[dict[str, Any]] = None  # full per-channel breakdown
 
     # Extensibility for sensors/features not foreseen at schema-design time
-    extra_sensors: Optional[Dict[str, Any]] = None
-    preprocessed_features: Optional[Dict[str, Any]] = None
-    feature_matrix_shape: Optional[List[int]] = None
+    extra_sensors: Optional[dict[str, Any]] = None
+    preprocessed_features: Optional[dict[str, Any]] = None
+    feature_matrix_shape: Optional[list[int]] = None
     feature_matrix_bytes: Optional[bytes] = None
 
     inference_sr_hz: Optional[int] = None

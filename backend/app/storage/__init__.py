@@ -1,7 +1,7 @@
 """
 storage/ — Automatic PostgreSQL dataset-generation pipeline for the digital twin.
 
-Every inference cycle (one call to POST /predict in inference_server.py) can
+Every inference cycle (one call to POST /predict in app/main.py) can
 be persisted here as one row, capturing telemetry, prediction, and
 uncertainty together, for later use in trend analysis, OHIM/RUL research, and
 model retraining.

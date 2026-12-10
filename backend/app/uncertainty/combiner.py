@@ -6,6 +6,7 @@ Section 6 (expanded uncertainty / coverage factor).
 Pure arithmetic, no I/O and no dependency on the rest of this project, so it
 can be unit-tested or reused on its own.
 """
+
 import math
 from dataclasses import dataclass
 
@@ -23,8 +24,9 @@ class CombinedUncertainty:
     n_samples: int  # how many repeated readings the Type A estimate is based on
 
 
-def combine(channel: str, type_a: TypeAResult, type_b_standard_uncertainty: float,
-            coverage_factor: float = 2.0) -> CombinedUncertainty:
+def combine(
+    channel: str, type_a: TypeAResult, type_b_standard_uncertainty: float, coverage_factor: float = 2.0
+) -> CombinedUncertainty:
     """
     Combined standard uncertainty for uncorrelated inputs (GUM 5.1.2):
         u_c = sqrt(u_A^2 + u_B^2)
@@ -39,7 +41,7 @@ def combine(channel: str, type_a: TypeAResult, type_b_standard_uncertainty: floa
     """
     u_a = type_a.standard_uncertainty
     u_b = type_b_standard_uncertainty
-    u_c = math.sqrt(u_a ** 2 + u_b ** 2)
+    u_c = math.sqrt(u_a**2 + u_b**2)
     return CombinedUncertainty(
         channel=channel,
         type_a_standard_uncertainty=u_a,

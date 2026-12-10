@@ -41,6 +41,7 @@ Schema design notes (why it looks the way it does):
     default; the raw matrix can be turned on for research use when disk isn't
     a constraint.
 """
+
 import logging
 
 from .connection import PostgresConnectionManager

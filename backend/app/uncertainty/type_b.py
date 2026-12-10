@@ -45,11 +45,12 @@ PROVENANCE OF THE DEFAULT NUMBERS BELOW (read before trusting them):
     datasheet or calibration-certificate figure -- see `load_channel_specs()`
     for how to override these without touching this file.
 """
+
 import json
 import math
 import os
 from dataclasses import dataclass
-from typing import Dict, Optional
+from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -57,8 +58,8 @@ class ChannelSpec:
     name: str
     resolution: float
     manufacturer_accuracy: Optional[float] = None  # absolute +/- tolerance, if known
-    distribution: str = "rectangular"               # "rectangular" or "normal"
-    accuracy_coverage_k: float = 2.0                # if manufacturer_accuracy is a stated 95%-ish CI half-width
+    distribution: str = "rectangular"  # "rectangular" or "normal"
+    accuracy_coverage_k: float = 2.0  # if manufacturer_accuracy is a stated 95%-ish CI half-width
 
     def standard_uncertainty(self) -> float:
         if self.manufacturer_accuracy is not None:
@@ -68,16 +69,16 @@ class ChannelSpec:
         return self.resolution / math.sqrt(12)  # resolution-only rectangular assumption
 
 
-DEFAULT_CHANNEL_SPECS: Dict[str, ChannelSpec] = {
-    "current":     ChannelSpec("current",     resolution=0.01),
-    "voltage":     ChannelSpec("voltage",     resolution=0.1),
-    "frequency":   ChannelSpec("frequency",   resolution=0.01),
+DEFAULT_CHANNEL_SPECS: dict[str, ChannelSpec] = {
+    "current": ChannelSpec("current", resolution=0.01),
+    "voltage": ChannelSpec("voltage", resolution=0.1),
+    "frequency": ChannelSpec("frequency", resolution=0.01),
     "temperature": ChannelSpec("temperature", resolution=0.0625),
-    "vibration":   ChannelSpec("vibration",   resolution=1.0 / 4096.0),
+    "vibration": ChannelSpec("vibration", resolution=1.0 / 4096.0),
 }
 
 
-def load_channel_specs(path: Optional[str] = None) -> Dict[str, ChannelSpec]:
+def load_channel_specs(path: Optional[str] = None) -> dict[str, ChannelSpec]:
     """
     Load channel specs from a JSON file (env var UNCERTAINTY_CONFIG_PATH, or
     an explicit `path`) and overlay them on the defaults above, so specs can
@@ -94,7 +95,7 @@ def load_channel_specs(path: Optional[str] = None) -> Dict[str, ChannelSpec]:
     specs = dict(DEFAULT_CHANNEL_SPECS)
     if not path or not os.path.exists(path):
         return specs
-    with open(path, "r") as f:
+    with open(path) as f:
         raw = json.load(f)
     for name, values in raw.items():
         specs[name] = ChannelSpec(name=name, **values)
